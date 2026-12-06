@@ -19,7 +19,6 @@ services:
       - '11434:11434'
     volumes:
       - ollama_data:/root/.ollama
-    # Această secțiune obligă Docker să folosească placa video GTX 1650
     deploy:
       resources:
         reservations:
@@ -27,7 +26,15 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-
+  qdrant:
+      image: qdrant/qdrant:latest
+      container_name: qdrant-vector-db
+      ports:
+        - "6333:6333"  # Port HTTP si Dashboard vizual (http://localhost:6333/dashboard)
+        - "6334:6334"  # Port gRPC folosit nativ de Spring AI pentru viteza maxima
+      volumes:
+        - qdrant_storage:/qdrant/storage
 volumes:
   mysql_data:
   ollama_data:
+  qdrant_storage:
