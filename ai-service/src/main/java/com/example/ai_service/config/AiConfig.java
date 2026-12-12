@@ -7,7 +7,11 @@ import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
+import com.example.ai_service.prompt.AssistantRole;
+import com.example.ai_service.prompt.ResponseTone;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.io.Resource;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.List;
@@ -17,24 +21,27 @@ public class AiConfig {
 
     @Bean
     public ChatMemory chatMemory() {
-        // pastram doar ultimele 20 de mesaje for now
+        // keep only the last 20 messages for now
         return MessageWindowChatMemory.builder()
                 .maxMessages(20)
                 .build();
     }
 
-    // wrapperul de ChatClient cu advisorii necesari pentru logging, audit si memory
+    // ChatClient wrapper with the advisors for logging, token audit and memory
     @Bean("fleetChatClient")
-    public ChatClient fleetChatClient(ChatClient.Builder builder, ChatMemory chatMemory) {
+    public ChatClient fleetChatClient(ChatClient.Builder builder,
+                                      ChatMemory chatMemory,
+                                      @Value("classpath:prompts/fleet-system.st") Resource systemPrompt) {
         Advisor loggerAdvisor = new SimpleLoggerAdvisor();
         Advisor memoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory).build();
         Advisor tokenAuditAdvisor = new TokenUsageAuditAdvisor();
 
         return builder
-                .defaultSystem("""
-                        Esti un asistent tehnic auto expert pentru platforma Smart Fleet & Garage.
-                        Raspunde clar, structurat si la obiect in limba romana.
-                        """)
+                // the system prompt is a template with the {role} and {tone} variables.
+                // These are the defaults; each request can override them with .system(s -> s.param(...))
+                .defaultSystem(s -> s.text(systemPrompt)
+                        .param("role", AssistantRole.MECHANIC.getDescription())
+                        .param("tone", ResponseTone.FRIENDLY.getInstruction()))
                 .defaultAdvisors(List.of(loggerAdvisor, memoryAdvisor, tokenAuditAdvisor))
                 .build();
     }

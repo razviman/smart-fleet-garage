@@ -25,29 +25,29 @@ public class EmbeddingController {
     // 1. test embedding generation for a given text and return the vector representation
     @GetMapping("/inspect")
     public Map<String, Object> inspectEmbedding(
-            @RequestParam(value = "text", defaultValue = "placute de frana uzate") String text) {
+            @RequestParam(value = "text", defaultValue = "worn brake pads") String text) {
 
         float[] vector = this.embeddingModel.embed(text);
 
-        // Extragem primele 10 valori pentru afisare lizibila in JSON
+        // keep only the first 10 values so the JSON stays readable
         List<Float> preview = new ArrayList<>();
         for (int i = 0; i < Math.min(vector.length, 10); i++) {
             preview.add(vector[i]);
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("textOriginal", text);
-        result.put("dimensiuneVector", vector.length);
-        result.put("primele10Valori", preview);
+        result.put("originalText", text);
+        result.put("vectorDimension", vector.length);
+        result.put("first10Values", preview);
         return result;
     }
 
-    // 2. Demonstreaza cautarea semantica prin calculul Cosine Similarity intre concepte auto
+    // 2. demonstrates semantic search by computing cosine similarity between car concepts
     @GetMapping("/similarity")
     public Map<String, Object> compareAutomotiveConcepts(
-            @RequestParam(value = "base", defaultValue = "placute de frana tocite") String base,
-            @RequestParam(value = "related", defaultValue = "sistem de franare defect") String related,
-            @RequestParam(value = "unrelated", defaultValue = "schimb ulei motor si filtru") String unrelated) {
+            @RequestParam(value = "base", defaultValue = "worn out brake pads") String base,
+            @RequestParam(value = "related", defaultValue = "faulty braking system") String related,
+            @RequestParam(value = "unrelated", defaultValue = "engine oil and filter change") String unrelated) {
 
         float[] baseVector = this.embeddingModel.embed(base);
         float[] relatedVector = this.embeddingModel.embed(related);
@@ -57,15 +57,15 @@ public class EmbeddingController {
         double similarityUnrelated = calculateCosineSimilarity(baseVector, unrelatedVector);
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("termenReferinta", base);
-        result.put("termenInrudit", related);
-        result.put("scorSimilitudineInrudit", Math.round(similarityRelated * 10000.0) / 10000.0);
-        result.put("termenDiferit", unrelated);
-        result.put("scorSimilitudineDiferit", Math.round(similarityUnrelated * 10000.0) / 10000.0);
+        result.put("baseTerm", base);
+        result.put("relatedTerm", related);
+        result.put("relatedSimilarity", Math.round(similarityRelated * 10000.0) / 10000.0);
+        result.put("unrelatedTerm", unrelated);
+        result.put("unrelatedSimilarity", Math.round(similarityUnrelated * 10000.0) / 10000.0);
         return result;
     }
 
-    // Formula matematica: produsul scalar impartit la produsul normelor euclidiene
+    // formula: dot product divided by the product of the Euclidean norms
     private double calculateCosineSimilarity(float[] vectorA, float[] vectorB) {
         double dotProduct = 0.0;
         double normA = 0.0;

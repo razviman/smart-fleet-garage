@@ -16,10 +16,10 @@ public class TokenUsageAuditAdvisor implements CallAdvisor {
 
     @Override
     public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
-        // 1. lasam cererea sa treaca mai departe catre urmatorul advisor sau catre LLM-ul propriu-zis
+        // 1. pass the request on to the next advisor in the chain, or to the LLM itself
         ChatClientResponse response = chain.nextCall(request);
 
-        // 2. dupa ce primim raspunsul de la LLM, verificam daca avem informatii despre token usage si le logam
+        // 2. once the LLM has answered, log the token usage if the response carries it
         ChatResponse chatResponse = response.chatResponse();
         if (chatResponse != null && chatResponse.getMetadata() != null) {
             Usage usage = chatResponse.getMetadata().getUsage();

@@ -2,6 +2,8 @@ package com.example.ai_service.controller;
 
 import java.util.UUID;
 
+import com.example.ai_service.prompt.AssistantRole;
+import com.example.ai_service.prompt.ResponseTone;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
@@ -20,47 +22,56 @@ public class ChatController {
         this.chatClient = chatClient;
     }
 
-    // chatul standard cu memorie conversationala 
+    // 1. standard chat with conversation memory
     @GetMapping("/chat")
     public String chat(
             @RequestHeader(value = "X-Conversation-Id", defaultValue = "razvan-session-1") String conversationId,
-            @RequestParam("message") String message) {
+            @RequestParam("message") String message,
+            @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
+            @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone) {
 
         return this.chatClient.prompt()
+                // fill in the variables of the prompts/fleet-system.st template
+                .system(s -> s.param("role", role.getDescription())
+                        .param("tone", tone.getInstruction()))
                 .user(message)
                 .advisors(spec -> spec.param(ChatMemory.CONVERSATION_ID, conversationId))
                 .call()
                 .content();
     }
 
-    // 2. chatul cu streaming pentru a trimite raspunsul partial pe masura ce este generat de model
+    // 2. streaming chat: sends the answer piece by piece while the model generates it
     @GetMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<String> streamChat(
             @RequestHeader(value = "X-Conversation-Id", defaultValue = "razvan-session-1") String conversationId,
-            @RequestParam("message") String message) {
+            @RequestParam("message") String message,
+            @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
+            @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone) {
 
         return this.chatClient.prompt()
+                .system(s -> s.param("role", role.getDescription())
+                        .param("tone", tone.getInstruction()))
                 .user(message)
                 .advisors(spec -> spec.param(ChatMemory.CONVERSATION_ID, conversationId))
                 .stream()
                 .content();
     }
 
-    // 3. testarea temperaturii pentru a vedea cum afecteaza raspunsurile modelului
+    // 3. temperature test: shows how sampling settings change the answers
     @GetMapping("/chat/temperature-test")
     public String testTemperature(
             @RequestParam("symptom") String symptom,
             @RequestParam(value = "creative", defaultValue = "false") boolean creative) {
 
-        // Temperature 0.1 + Top-P 0.2 -> creative = false -> raspunsuri mai conservative, mai putin variate
-        // Temperature 0.9 + Top-P 0.9 -> creative = true -> raspunsuri mai creative, mai variate, mai putin predictibile
+        // Temperature 0.1 + Top-P 0.2 -> creative = false -> conservative, less varied answers
+        // Temperature 0.9 + Top-P 0.9 -> creative = true -> more creative, varied and less predictable answers
         OllamaChatOptions.Builder options = creative
                 ? OllamaChatOptions.builder().temperature(0.9).topP(0.9)
                 : OllamaChatOptions.builder().temperature(0.1).topP(0.2);
         return this.chatClient.prompt()
                 .options(options)
-                .advisors(spec -> spec.param(ChatMemory.CONVERSATION_ID, UUID.randomUUID().toString())) // sesiune unica pentru fiecare test
-                .user("Enumera pe scurt 3 cauze posibile pentru urmatorul simptom auto: " + symptom)
+                .advisors(spec -> spec.param(ChatMemory.CONVERSATION_ID, UUID.randomUUID().toString())) // a fresh session for every test
+                .user("Briefly list 3 possible causes for the following car symptom: " + symptom)
                 .call()
                 .content();
     }
