@@ -7,6 +7,7 @@ import com.example.ai_service.prompt.ResponseTone;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
+import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -17,25 +18,35 @@ import reactor.core.publisher.Flux;
 public class ChatController {
 
     private final ChatClient chatClient;
+    private final RetrievalAugmentationAdvisor ragAdvisor;
 
-    public ChatController(@Qualifier("fleetChatClient") ChatClient chatClient) {
+    public ChatController(@Qualifier("fleetChatClient") ChatClient chatClient,
+                          RetrievalAugmentationAdvisor ragAdvisor) {
         this.chatClient = chatClient;
+        this.ragAdvisor = ragAdvisor;
     }
 
-    // 1. standard chat with conversation memory
+    // 1. chat with conversation memory and, when useDocs=true, answers grounded in the fleet documents (RAG)
     @GetMapping("/chat")
     public String chat(
             @RequestHeader(value = "X-Conversation-Id", defaultValue = "razvan-session-1") String conversationId,
             @RequestParam("message") String message,
             @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
-            @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone) {
+            @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone,
+            @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs) {
 
         return this.chatClient.prompt()
                 // fill in the variables of the prompts/fleet-system.st template
                 .system(s -> s.param("role", role.getDescription())
                         .param("tone", tone.getInstruction()))
                 .user(message)
-                .advisors(spec -> spec.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .advisors(spec -> {
+                    spec.param(ChatMemory.CONVERSATION_ID, conversationId);
+                    // the RAG advisor is added per request, so useDocs=false lets you compare answers without it
+                    if (useDocs) {
+                        spec.advisors(ragAdvisor);
+                    }
+                })
                 .call()
                 .content();
     }
@@ -46,9 +57,10 @@ public class ChatController {
             @PathVariable Long vehicleId,
             @RequestParam("message") String message,
             @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
-            @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone) {
+            @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone,
+            @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs) {
 
-        return chat("vehicle-" + vehicleId, message, role, tone);
+        return chat("vehicle-" + vehicleId, message, role, tone, useDocs);
     }
 
     // 2. streaming chat: sends the answer piece by piece while the model generates it
@@ -57,13 +69,19 @@ public class ChatController {
             @RequestHeader(value = "X-Conversation-Id", defaultValue = "razvan-session-1") String conversationId,
             @RequestParam("message") String message,
             @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
-            @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone) {
+            @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone,
+            @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs) {
 
         return this.chatClient.prompt()
                 .system(s -> s.param("role", role.getDescription())
                         .param("tone", tone.getInstruction()))
                 .user(message)
-                .advisors(spec -> spec.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .advisors(spec -> {
+                    spec.param(ChatMemory.CONVERSATION_ID, conversationId);
+                    if (useDocs) {
+                        spec.advisors(ragAdvisor);
+                    }
+                })
                 .stream()
                 .content();
     }
