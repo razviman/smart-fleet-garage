@@ -40,6 +40,17 @@ public class ChatController {
                 .content();
     }
 
+    // 1b. one conversation thread per vehicle: everything said about vehicle 7 lives under "vehicle-7"
+    @GetMapping("/vehicles/{vehicleId}/chat")
+    public String vehicleChat(
+            @PathVariable Long vehicleId,
+            @RequestParam("message") String message,
+            @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
+            @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone) {
+
+        return chat("vehicle-" + vehicleId, message, role, tone);
+    }
+
     // 2. streaming chat: sends the answer piece by piece while the model generates it
     @GetMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<String> streamChat(

@@ -76,7 +76,7 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
-        <!-- Hibernate Validator: implementarea pentru jakarta.validation (springdoc aduce doar API-ul) -->
+        <!-- Hibernate Validator: the implementation behind jakarta.validation (springdoc only brings the API) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>

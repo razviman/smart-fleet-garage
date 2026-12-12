@@ -6,6 +6,7 @@ import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.memory.ChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import com.example.ai_service.prompt.AssistantRole;
 import com.example.ai_service.prompt.ResponseTone;
@@ -20,9 +21,11 @@ import java.util.List;
 public class AiConfig {
 
     @Bean
-    public ChatMemory chatMemory() {
-        // keep only the last 20 messages for now
+    public ChatMemory chatMemory(ChatMemoryRepository chatMemoryRepository) {
+        // the repository (auto-configured JdbcChatMemoryRepository) decides WHERE messages are stored: MySQL.
+        // MessageWindowChatMemory decides WHAT the model sees: only the last 20 messages of a conversation.
         return MessageWindowChatMemory.builder()
+                .chatMemoryRepository(chatMemoryRepository)
                 .maxMessages(20)
                 .build();
     }
