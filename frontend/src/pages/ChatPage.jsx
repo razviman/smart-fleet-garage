@@ -20,6 +20,10 @@ function splitSources(text) {
   return { body: text.replace(SOURCE_RE, '').trim(), sources }
 }
 
+function describeVehicle(v) {
+  return `${v.brand} ${v.model}, year ${v.year}, ${v.fuelType}, engine ${v.engineCode}, ${v.currentMileage} km, VIN ${v.vin}`
+}
+
 export default function ChatPage({ vehicle, onClearVehicle }) {
   // the same ids the backend uses for memory: one conversation per vehicle, plus one general per user
   const conversationId = vehicle ? `vehicle-${vehicle.id}` : `general-${currentUserEmail()}`.slice(0, 36)
@@ -53,6 +57,8 @@ export default function ChatPage({ vehicle, onClearVehicle }) {
     setLoading(true)
     try {
       const params = new URLSearchParams({ message, role, tone, useDocs })
+      // tell the assistant which car this conversation is about, so it does not guess one from the fleet documents
+      if (vehicle) params.set('vehicleInfo', describeVehicle(vehicle))
       const answer = vehicle
         ? await api(`/api/ai/vehicles/${vehicle.id}/chat?${params}`)
         : await api(`/api/ai/chat?${params}`, { headers: { 'X-Conversation-Id': conversationId } })

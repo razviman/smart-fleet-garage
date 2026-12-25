@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -36,6 +37,7 @@ class ChatControllerRoleTest {
     private ChatModel chatModel;
     private VectorStore vectorStore;
     private ChatController controller;
+    private ChatMemory chatMemory;
 
     @BeforeEach
     void setUp() {
@@ -52,7 +54,7 @@ class ChatControllerRoleTest {
 
         ChatClient client = new AiConfig().fleetChatClient(
                 ChatClient.builder(chatModel),
-                MessageWindowChatMemory.builder().build(),
+                chatMemory = MessageWindowChatMemory.builder().build(),
                 new ClassPathResource("prompts/fleet-system.st"));
         controller = new ChatController(client,
                 RagConfig.buildRagAdvisor(vectorStore, new ClassPathResource("prompts/rag-augmentation.st")));
@@ -67,7 +69,7 @@ class ChatControllerRoleTest {
     @Test
     void roleAndToneAreInjectedIntoSystemPrompt() {
         String answer = controller.chat("test-1", "My brakes are squeaking",
-                AssistantRole.FLEET_MANAGER, ResponseTone.CONCISE, false);
+                AssistantRole.FLEET_MANAGER, ResponseTone.CONCISE, false, null);
 
         assertThat(answer).isEqualTo("test answer");
         String system = sentPrompt().getSystemMessage().getText();
@@ -79,7 +81,7 @@ class ChatControllerRoleTest {
     @Test
     void differentRoleProducesDifferentSystemPrompt() {
         controller.chat("test-2", "What does the oil warning light mean?",
-                AssistantRole.DRIVER, ResponseTone.FORMAL, false);
+                AssistantRole.DRIVER, ResponseTone.FORMAL, false, null);
 
         String system = sentPrompt().getSystemMessage().getText();
         assertThat(system).contains(AssistantRole.DRIVER.getDescription());
@@ -89,7 +91,7 @@ class ChatControllerRoleTest {
     @Test
     void withDocsTheRetrievedChunkIsAddedToTheUserMessage() {
         controller.chat("test-3", "My brakes are squeaking",
-                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, true);
+                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, true, null);
 
         String userMessage = sentPrompt().getUserMessage().getText();
         assertThat(userMessage).contains("Most common cause: worn brake pads.");
@@ -101,9 +103,31 @@ class ChatControllerRoleTest {
     @Test
     void withoutDocsTheVectorStoreIsNeverQueried() {
         controller.chat("test-4", "My brakes are squeaking",
-                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false);
+                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false, null);
 
-        assertThat(sentPrompt().getUserMessage().getText()).isEqualTo("My brakes are squeaking");
+        assertThat(sentPrompt().getUserMessage().getText())
+                .startsWith("My brakes are squeaking")
+                .contains("Reply in English");
         verifyNoInteractions(vectorStore);
+    }
+
+    @Test
+    void vehicleInfoIsPutInSystemPromptOrMarkedUnknown() {
+        controller.chat("test-5", "Which oil should I use?",
+                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false, "Volkswagen Golf VI 2010, DIESEL, engine 1.9 TDI");
+        assertThat(sentPrompt().getSystemMessage().getText())
+                .contains("Volkswagen Golf VI 2010, DIESEL, engine 1.9 TDI")
+                .contains("Always answer in English");
+
+        assertThat(ChatController.vehicleOrUnknown("  ")).startsWith("unknown");
+    }
+
+    @Test
+    void englishReminderReachesTheModelButIsNotStoredInMemory() {
+        controller.chat("test-6", "Salut, imi scartaie franele",
+                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false, null);
+
+        assertThat(sentPrompt().getUserMessage().getText()).contains("Reply in English");
+        assertThat(chatMemory.get("test-6").get(0).getText()).isEqualTo("Salut, imi scartaie franele");
     }
 }

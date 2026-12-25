@@ -2,6 +2,7 @@ package com.example.ai_service.controller;
 
 import java.util.UUID;
 
+import com.example.ai_service.config.ChatDefaults;
 import com.example.ai_service.prompt.AssistantRole;
 import com.example.ai_service.prompt.ResponseTone;
 import org.springframework.ai.chat.client.ChatClient;
@@ -33,12 +34,15 @@ public class ChatController {
             @RequestParam("message") String message,
             @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
             @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone,
-            @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs) {
+            @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs,
+            @RequestParam(value = "vehicleInfo", required = false) String vehicleInfo) {
 
         return this.chatClient.prompt()
                 // fill in the variables of the prompts/fleet-system.st template
                 .system(s -> s.param("role", role.getDescription())
-                        .param("tone", tone.getInstruction()))
+                        .param("tone", tone.getInstruction())
+                        // tells the model which car the user drives, so it does not guess one from the documents
+                        .param("vehicle", vehicleOrUnknown(vehicleInfo)))
                 .user(message)
                 .advisors(spec -> {
                     spec.param(ChatMemory.CONVERSATION_ID, conversationId);
@@ -58,9 +62,10 @@ public class ChatController {
             @RequestParam("message") String message,
             @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
             @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone,
-            @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs) {
+            @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs,
+            @RequestParam(value = "vehicleInfo", required = false) String vehicleInfo) {
 
-        return chat("vehicle-" + vehicleId, message, role, tone, useDocs);
+        return chat("vehicle-" + vehicleId, message, role, tone, useDocs, vehicleInfo);
     }
 
     // 2. streaming chat: sends the answer piece by piece while the model generates it
@@ -70,11 +75,14 @@ public class ChatController {
             @RequestParam("message") String message,
             @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
             @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone,
-            @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs) {
+            @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs,
+            @RequestParam(value = "vehicleInfo", required = false) String vehicleInfo) {
 
         return this.chatClient.prompt()
                 .system(s -> s.param("role", role.getDescription())
-                        .param("tone", tone.getInstruction()))
+                        .param("tone", tone.getInstruction())
+                        // tells the model which car the user drives, so it does not guess one from the documents
+                        .param("vehicle", vehicleOrUnknown(vehicleInfo)))
                 .user(message)
                 .advisors(spec -> {
                     spec.param(ChatMemory.CONVERSATION_ID, conversationId);
@@ -84,6 +92,10 @@ public class ChatController {
                 })
                 .stream()
                 .content();
+    }
+
+    static String vehicleOrUnknown(String vehicleInfo) {
+        return (vehicleInfo == null || vehicleInfo.isBlank()) ? ChatDefaults.UNKNOWN_VEHICLE : vehicleInfo.trim();
     }
 
     // 3. temperature test: shows how sampling settings change the answers

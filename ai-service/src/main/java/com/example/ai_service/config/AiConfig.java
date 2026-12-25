@@ -1,5 +1,6 @@
 package com.example.ai_service.config;
 
+import com.example.ai_service.advisor.ResponseLanguageAdvisor;
 import com.example.ai_service.advisor.TokenUsageAuditAdvisor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
@@ -40,12 +41,13 @@ public class AiConfig {
         Advisor tokenAuditAdvisor = new TokenUsageAuditAdvisor();
 
         return builder
-                // the system prompt is a template with the {role} and {tone} variables.
+                // the system prompt is a template with the {role}, {tone} and {vehicle} variables.
                 // These are the defaults; each request can override them with .system(s -> s.param(...))
                 .defaultSystem(s -> s.text(systemPrompt)
                         .param("role", AssistantRole.MECHANIC.getDescription())
-                        .param("tone", ResponseTone.FRIENDLY.getInstruction()))
-                .defaultAdvisors(List.of(loggerAdvisor, memoryAdvisor, tokenAuditAdvisor))
+                        .param("tone", ResponseTone.FRIENDLY.getInstruction())
+                        .param("vehicle", ChatDefaults.UNKNOWN_VEHICLE))
+                .defaultAdvisors(List.of(loggerAdvisor, memoryAdvisor, tokenAuditAdvisor, new ResponseLanguageAdvisor()))
                 .build();
     }
 }
