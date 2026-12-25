@@ -1,3 +1,9 @@
+# Whole Smart Fleet Garage stack. Start everything with:   docker compose up -d --build
+# Then open http://localhost:3000
+# PC with an NVIDIA GPU:   docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
+# Only the infrastructure, to run the services from the IDE:
+#   docker compose up -d mysql qdrant ollama ollama-pull
+
 services:
   mysql:
     image: 'mysql:8.0'
@@ -11,6 +17,20 @@ services:
       - '3306:3306'
     volumes:
       - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-urazvan", "-pparola123"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant-vector-db
+    ports:
+      - "6333:6333"  # HTTP API and dashboard (http://localhost:6333/dashboard)
+      - "6334:6334"  # gRPC, used by Spring AI
+    volumes:
+      - qdrant_storage:/qdrant/storage
 
   ollama:
     image: 'ollama/ollama:latest'
@@ -19,21 +39,67 @@ services:
       - '11434:11434'
     volumes:
       - ollama_data:/root/.ollama
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-  qdrant:
-      image: qdrant/qdrant:latest
-      container_name: qdrant-vector-db
-      ports:
-        - "6333:6333"  # Port HTTP si Dashboard vizual (http://localhost:6333/dashboard)
-        - "6334:6334"  # Port gRPC folosit nativ de Spring AI pentru viteza maxima
-      volumes:
-        - qdrant_storage:/qdrant/storage
+    environment:
+      # keep RAM usage predictable on a small laptop
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_MAX_LOADED_MODELS=2
+      - OLLAMA_KEEP_ALIVE=30m
+
+  # one-shot helper: downloads the models into the ollama volume, then exits.
+  # The first run takes a few minutes; later runs only check that the models are there.
+  ollama-pull:
+    image: 'ollama/ollama:latest'
+    container_name: 'ollama-pull'
+    depends_on:
+      - ollama
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${CHAT_MODEL} && ollama pull ${EMBEDDING_MODEL}"]
+    restart: 'no'
+
+  fleet-service:
+    build: ./fleet-service
+    container_name: 'fleet-service'
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/proiect_db?serverTimezone=UTC
+      - SPRING_JPA_SHOW_SQL=false
+    ports:
+      - '8081:8081'
+    restart: on-failure
+
+  ai-service:
+    build: ./ai-service
+    container_name: 'ai-service'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      ollama-pull:
+        condition: service_completed_successfully
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/proiect_db?serverTimezone=UTC
+      - SPRING_AI_OLLAMA_BASE_URL=http://ollama:11434
+      - SPRING_AI_OLLAMA_CHAT_MODEL=${CHAT_MODEL}
+      - SPRING_AI_OLLAMA_EMBEDDING_MODEL=${EMBEDDING_MODEL}
+      - SPRING_AI_VECTORSTORE_QDRANT_HOST=qdrant
+    ports:
+      - '8080:8080'
+    restart: on-failure
+
+  frontend:
+    build: ./frontend
+    container_name: 'frontend'
+    depends_on:
+      - fleet-service
+      - ai-service
+    ports:
+      - '3000:80'
+
 volumes:
   mysql_data:
   ollama_data:

@@ -1,16 +1,23 @@
-# React + Vite
+# Smart Fleet Garage – frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 + Vite + Tailwind CSS 4.
 
-Currently, two official plugins are available:
+## Run it
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Start the containers from the repo root: `docker compose up -d` (MySQL, Qdrant, Ollama).
+2. Start `fleet-service` (port 8081) and `ai-service` (port 8080).
+3. In this folder: `npm install` once, then `npm run dev`, and open http://localhost:5173.
 
-## React Compiler
+The browser only talks to Vite. `vite.config.js` proxies `/api/auth`, `/api/vehicles` and
+`/api/maintenance-records` to fleet-service and `/api/ai` to ai-service, so no CORS setup is needed.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Pages
 
-## Expanding the Oxlint configuration
+- **Vehicles**: your cars, add a car, maintenance history and new service records.
+- **AI Assistant**: chat with role, tone and the RAG switch. Opened from a car, it uses that car's
+  conversation (`vehicle-{id}`), which is stored in MySQL and reloaded on every visit.
+- **Knowledge base**: ingest the fleet documents into Qdrant and try semantic search with scores.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Local test account
+
+Created while testing, only in your local MySQL: `demo@fleet.test` / `demo-fleet-2026`.
