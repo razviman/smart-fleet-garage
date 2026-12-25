@@ -1,6 +1,6 @@
 package com.example.ai_service.controller;
 
-import com.example.ai_service.agent.FleetTools;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import com.example.ai_service.config.AiConfig;
 import com.example.ai_service.config.RagConfig;
 import com.example.ai_service.prompt.AssistantRole;
@@ -59,7 +59,7 @@ class ChatControllerRoleTest {
                 new ClassPathResource("prompts/fleet-system.st"));
         controller = new ChatController(client,
                 RagConfig.buildRagAdvisor(vectorStore, new ClassPathResource("prompts/rag-augmentation.st")),
-                mock(FleetTools.class));
+                mock(ToolCallbackProvider.class));
     }
 
     private Prompt sentPrompt() {

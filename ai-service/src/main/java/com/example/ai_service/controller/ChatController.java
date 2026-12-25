@@ -2,11 +2,12 @@ package com.example.ai_service.controller;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import com.example.ai_service.agent.FleetTools;
+import com.example.ai_service.agent.LoggingToolCallback;
 import com.example.ai_service.config.ChatDefaults;
 import com.example.ai_service.prompt.AssistantRole;
 import com.example.ai_service.prompt.ResponseTone;
@@ -14,6 +15,8 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -30,14 +33,15 @@ public class ChatController {
 
     private final ChatClient chatClient;
     private final RetrievalAugmentationAdvisor ragAdvisor;
-    private final FleetTools fleetTools;
+    // the tools published by the fleet-service MCP server
+    private final ToolCallbackProvider mcpTools;
 
     public ChatController(@Qualifier("fleetChatClient") ChatClient chatClient,
                           RetrievalAugmentationAdvisor ragAdvisor,
-                          FleetTools fleetTools) {
+                          @Qualifier("mcpToolCallbacks") ToolCallbackProvider mcpTools) {
         this.chatClient = chatClient;
         this.ragAdvisor = ragAdvisor;
-        this.fleetTools = fleetTools;
+        this.mcpTools = mcpTools;
     }
 
     // 1. chat with memory, RAG (useDocs=true) and, for a logged-in user, tools that read and change their fleet data
@@ -69,13 +73,25 @@ public class ChatController {
                     }
                 });
 
-        // tools only make sense for a logged-in user: they call fleet-service with this user's JWT
+        // tools only make sense for a logged-in user: the MCP client forwards this user's JWT to fleet-service
         if (authorization != null && authorization.startsWith("Bearer ")) {
-            request = request.tools(fleetTools)
-                    .toolContext(Map.of(FleetTools.TOKEN, authorization, FleetTools.CALL_LOG, toolCalls));
+            List<ToolCallback> tools = Arrays.stream(mcpTools.getToolCallbacks())
+                    .<ToolCallback>map(LoggingToolCallback::new)
+                    .toList();
+            request = request.toolCallbacks(tools)
+                    .toolContext(Map.of(LoggingToolCallback.CALL_LOG, toolCalls));
         }
 
         return new ChatAnswer(request.call().content(), toolCalls);
+    }
+
+    // 1c. the tools the agent got from the fleet-service MCP server (the result of the MCP "tools/list" call)
+    @GetMapping("/tools")
+    public List<Map<String, String>> tools() {
+        return Arrays.stream(mcpTools.getToolCallbacks())
+                .map(t -> Map.of("name", t.getToolDefinition().name(),
+                        "description", t.getToolDefinition().description()))
+                .toList();
     }
 
     // 1b. one conversation thread per vehicle: everything said about vehicle 7 lives under "vehicle-7"

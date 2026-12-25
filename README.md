@@ -5,8 +5,8 @@ Fleet management with an AI assistant (Spring AI + Ollama), built as microservic
 | Service | Port | What it does |
 |---|---|---|
 | `frontend` | 3000 | React UI, served by nginx, forwards `/api` to the services |
-| `fleet-service` | 8081 | users (JWT login), vehicles, maintenance records (MySQL) |
-| `ai-service` | 8080 | chat with roles, memory and RAG (Ollama + Qdrant) |
+| `fleet-service` | 8081 | users (JWT login), vehicles, maintenance records (MySQL); MCP server with the fleet tools at `POST /mcp` |
+| `ai-service` | 8080 | chat with roles, memory and RAG (Ollama + Qdrant); MCP client: the agent calls the fleet tools with the user's JWT |
 | `mysql`, `qdrant`, `ollama` | 3306, 6333/6334, 11434 | infrastructure |
 
 ## Run everything (also on the presentation laptop)

@@ -35,7 +35,13 @@ export default function ChatPage({ vehicle, onClearVehicle }) {
   const [useDocs, setUseDocs] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [tools, setTools] = useState([])
   const bottom = useRef(null)
+
+  // the tools the agent received from the fleet-service MCP server
+  useEffect(() => {
+    api('/api/ai/tools').then(setTools).catch(() => setTools([]))
+  }, [])
 
   // load the stored conversation from MySQL, so the chat survives a page reload or a restart
   useEffect(() => {
@@ -100,6 +106,18 @@ export default function ChatPage({ vehicle, onClearVehicle }) {
             </span>
           </label>
           <Button variant="danger" onClick={clear} className="w-full">Clear conversation memory</Button>
+          <div className="text-sm">
+            <span className="mb-1 block font-medium text-slate-600">Agent tools (from the MCP server)</span>
+            {tools.length === 0 ? (
+              <span className="text-xs text-slate-400">fleet-service MCP server not reachable</span>
+            ) : (
+              <ul className="space-y-1">
+                {tools.map((t) => (
+                  <li key={t.name} title={t.description} className="cursor-help rounded-md bg-amber-50 px-2 py-1 font-mono text-xs text-amber-800 ring-1 ring-amber-200">🔧 {t.name}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -107,7 +125,7 @@ export default function ChatPage({ vehicle, onClearVehicle }) {
         <div className="flex-1 space-y-4 overflow-y-auto pr-2">
           {messages.length === 0 && !loading && (
             <p className="mt-10 text-center text-sm text-slate-400">
-              Ask something like “My brakes are squeaking, what should I do?” or “Who approves a 3000 RON repair?”
+              Ask something like “My brakes are squeaking, what should I do?”, “Who approves a 3000 RON repair?” or “Book a service for my car next Friday.”
             </p>
           )}
           {messages.map((m, i) => <Message key={i} message={m} />)}
@@ -140,7 +158,7 @@ function Message({ message }) {
         {message.toolCalls?.length > 0 && (
           <div className="mb-2 space-y-1">
             {message.toolCalls.map((call, i) => (
-              <div key={i} className="rounded-md bg-amber-50 px-2 py-1 font-mono text-xs text-amber-800 ring-1 ring-amber-200">🔧 {call}</div>
+              <div key={i} className="rounded-md bg-amber-50 px-2 py-1 font-mono text-xs text-amber-800 ring-1 ring-amber-200">🔧 {call} <span className="text-amber-500">· via MCP</span></div>
             ))}
           </div>
         )}
