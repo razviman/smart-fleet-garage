@@ -1,0 +1,11 @@
+# Only for a machine with an NVIDIA GPU (your PC). Use it on top of compose.yaml:
+#   docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
