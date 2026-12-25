@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
 
@@ -43,5 +45,13 @@ public class VehicleController {
     public ResponseEntity<List<VehicleResponseDto>> getVehiclesByUser(@AuthenticationPrincipal User currentUser) {
         List<VehicleResponseDto> vehicles = vehicleService.getVehiclesByUser(currentUser);
         return ResponseEntity.ok(vehicles);
+    }
+
+    // PATCH /api/vehicles/2/mileage?mileage=215000
+    @PatchMapping("/{id}/mileage")
+    public ResponseEntity<VehicleResponseDto> updateMileage(@PathVariable Long id,
+        @RequestParam Integer mileage,
+        @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(vehicleService.updateMileage(id, mileage, currentUser));
     }
 }

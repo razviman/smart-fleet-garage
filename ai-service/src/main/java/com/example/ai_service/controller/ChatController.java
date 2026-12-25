@@ -1,7 +1,12 @@
 package com.example.ai_service.controller;
 
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import com.example.ai_service.agent.FleetTools;
 import com.example.ai_service.config.ChatDefaults;
 import com.example.ai_service.prompt.AssistantRole;
 import com.example.ai_service.prompt.ResponseTone;
@@ -10,6 +15,7 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
@@ -18,31 +24,42 @@ import reactor.core.publisher.Flux;
 @RequestMapping("/api/ai")
 public class ChatController {
 
-    private final ChatClient chatClient;
-    private final RetrievalAugmentationAdvisor ragAdvisor;
-
-    public ChatController(@Qualifier("fleetChatClient") ChatClient chatClient,
-                          RetrievalAugmentationAdvisor ragAdvisor) {
-        this.chatClient = chatClient;
-        this.ragAdvisor = ragAdvisor;
+    /** The answer plus the tools the agent called to produce it (shown in the UI). */
+    public record ChatAnswer(String answer, List<String> toolCalls) {
     }
 
-    // 1. chat with conversation memory and, when useDocs=true, answers grounded in the fleet documents (RAG)
+    private final ChatClient chatClient;
+    private final RetrievalAugmentationAdvisor ragAdvisor;
+    private final FleetTools fleetTools;
+
+    public ChatController(@Qualifier("fleetChatClient") ChatClient chatClient,
+                          RetrievalAugmentationAdvisor ragAdvisor,
+                          FleetTools fleetTools) {
+        this.chatClient = chatClient;
+        this.ragAdvisor = ragAdvisor;
+        this.fleetTools = fleetTools;
+    }
+
+    // 1. chat with memory, RAG (useDocs=true) and, for a logged-in user, tools that read and change their fleet data
     @GetMapping("/chat")
-    public String chat(
+    public ChatAnswer chat(
             @RequestHeader(value = "X-Conversation-Id", defaultValue = "razvan-session-1") String conversationId,
             @RequestParam("message") String message,
             @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
             @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone,
             @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs,
-            @RequestParam(value = "vehicleInfo", required = false) String vehicleInfo) {
+            @RequestParam(value = "vehicleInfo", required = false) String vehicleInfo,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
 
-        return this.chatClient.prompt()
+        List<String> toolCalls = new ArrayList<>();
+        ChatClient.ChatClientRequestSpec request = this.chatClient.prompt()
                 // fill in the variables of the prompts/fleet-system.st template
                 .system(s -> s.param("role", role.getDescription())
                         .param("tone", tone.getInstruction())
                         // tells the model which car the user drives, so it does not guess one from the documents
-                        .param("vehicle", vehicleOrUnknown(vehicleInfo)))
+                        .param("vehicle", vehicleOrUnknown(vehicleInfo))
+                        // lets the model turn "next Friday" into a real date for scheduleMaintenance
+                        .param("today", LocalDate.now().toString()))
                 .user(message)
                 .advisors(spec -> {
                     spec.param(ChatMemory.CONVERSATION_ID, conversationId);
@@ -50,22 +67,29 @@ public class ChatController {
                     if (useDocs) {
                         spec.advisors(ragAdvisor);
                     }
-                })
-                .call()
-                .content();
+                });
+
+        // tools only make sense for a logged-in user: they call fleet-service with this user's JWT
+        if (authorization != null && authorization.startsWith("Bearer ")) {
+            request = request.tools(fleetTools)
+                    .toolContext(Map.of(FleetTools.TOKEN, authorization, FleetTools.CALL_LOG, toolCalls));
+        }
+
+        return new ChatAnswer(request.call().content(), toolCalls);
     }
 
     // 1b. one conversation thread per vehicle: everything said about vehicle 7 lives under "vehicle-7"
     @GetMapping("/vehicles/{vehicleId}/chat")
-    public String vehicleChat(
+    public ChatAnswer vehicleChat(
             @PathVariable Long vehicleId,
             @RequestParam("message") String message,
             @RequestParam(value = "role", defaultValue = "MECHANIC") AssistantRole role,
             @RequestParam(value = "tone", defaultValue = "FRIENDLY") ResponseTone tone,
             @RequestParam(value = "useDocs", defaultValue = "true") boolean useDocs,
-            @RequestParam(value = "vehicleInfo", required = false) String vehicleInfo) {
+            @RequestParam(value = "vehicleInfo", required = false) String vehicleInfo,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
 
-        return chat("vehicle-" + vehicleId, message, role, tone, useDocs, vehicleInfo);
+        return chat("vehicle-" + vehicleId, message, role, tone, useDocs, vehicleInfo, authorization);
     }
 
     // 2. streaming chat: sends the answer piece by piece while the model generates it
@@ -82,7 +106,8 @@ public class ChatController {
                 .system(s -> s.param("role", role.getDescription())
                         .param("tone", tone.getInstruction())
                         // tells the model which car the user drives, so it does not guess one from the documents
-                        .param("vehicle", vehicleOrUnknown(vehicleInfo)))
+                        .param("vehicle", vehicleOrUnknown(vehicleInfo))
+                        .param("today", LocalDate.now().toString()))
                 .user(message)
                 .advisors(spec -> {
                     spec.param(ChatMemory.CONVERSATION_ID, conversationId);

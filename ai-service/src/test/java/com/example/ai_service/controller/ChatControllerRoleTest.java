@@ -1,5 +1,6 @@
 package com.example.ai_service.controller;
 
+import com.example.ai_service.agent.FleetTools;
 import com.example.ai_service.config.AiConfig;
 import com.example.ai_service.config.RagConfig;
 import com.example.ai_service.prompt.AssistantRole;
@@ -57,7 +58,8 @@ class ChatControllerRoleTest {
                 chatMemory = MessageWindowChatMemory.builder().build(),
                 new ClassPathResource("prompts/fleet-system.st"));
         controller = new ChatController(client,
-                RagConfig.buildRagAdvisor(vectorStore, new ClassPathResource("prompts/rag-augmentation.st")));
+                RagConfig.buildRagAdvisor(vectorStore, new ClassPathResource("prompts/rag-augmentation.st")),
+                mock(FleetTools.class));
     }
 
     private Prompt sentPrompt() {
@@ -69,7 +71,7 @@ class ChatControllerRoleTest {
     @Test
     void roleAndToneAreInjectedIntoSystemPrompt() {
         String answer = controller.chat("test-1", "My brakes are squeaking",
-                AssistantRole.FLEET_MANAGER, ResponseTone.CONCISE, false, null);
+                AssistantRole.FLEET_MANAGER, ResponseTone.CONCISE, false, null, null).answer();
 
         assertThat(answer).isEqualTo("test answer");
         String system = sentPrompt().getSystemMessage().getText();
@@ -81,7 +83,7 @@ class ChatControllerRoleTest {
     @Test
     void differentRoleProducesDifferentSystemPrompt() {
         controller.chat("test-2", "What does the oil warning light mean?",
-                AssistantRole.DRIVER, ResponseTone.FORMAL, false, null);
+                AssistantRole.DRIVER, ResponseTone.FORMAL, false, null, null);
 
         String system = sentPrompt().getSystemMessage().getText();
         assertThat(system).contains(AssistantRole.DRIVER.getDescription());
@@ -91,7 +93,7 @@ class ChatControllerRoleTest {
     @Test
     void withDocsTheRetrievedChunkIsAddedToTheUserMessage() {
         controller.chat("test-3", "My brakes are squeaking",
-                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, true, null);
+                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, true, null, null);
 
         String userMessage = sentPrompt().getUserMessage().getText();
         assertThat(userMessage).contains("Most common cause: worn brake pads.");
@@ -103,7 +105,7 @@ class ChatControllerRoleTest {
     @Test
     void withoutDocsTheVectorStoreIsNeverQueried() {
         controller.chat("test-4", "My brakes are squeaking",
-                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false, null);
+                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false, null, null);
 
         assertThat(sentPrompt().getUserMessage().getText())
                 .startsWith("My brakes are squeaking")
@@ -114,7 +116,7 @@ class ChatControllerRoleTest {
     @Test
     void vehicleInfoIsPutInSystemPromptOrMarkedUnknown() {
         controller.chat("test-5", "Which oil should I use?",
-                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false, "Volkswagen Golf VI 2010, DIESEL, engine 1.9 TDI");
+                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false, "Volkswagen Golf VI 2010, DIESEL, engine 1.9 TDI", null);
         assertThat(sentPrompt().getSystemMessage().getText())
                 .contains("Volkswagen Golf VI 2010, DIESEL, engine 1.9 TDI")
                 .contains("Always answer in English");
@@ -125,7 +127,7 @@ class ChatControllerRoleTest {
     @Test
     void englishReminderReachesTheModelButIsNotStoredInMemory() {
         controller.chat("test-6", "Salut, imi scartaie franele",
-                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false, null);
+                AssistantRole.MECHANIC, ResponseTone.FRIENDLY, false, null, null);
 
         assertThat(sentPrompt().getUserMessage().getText()).contains("Reply in English");
         assertThat(chatMemory.get("test-6").get(0).getText()).isEqualTo("Salut, imi scartaie franele");

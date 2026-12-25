@@ -32,8 +32,9 @@ public class MaintenanceRecordController {
 
     @PostMapping
     public ResponseEntity<MaintenanceRecordResponseDto> createMaintenanceRecord(
-        @RequestBody MaintenanceRecordRequestDto request) {
-        MaintenanceRecordResponseDto response = maintenanceRecordService.createMaintenanceRecord(request);
+        @RequestBody MaintenanceRecordRequestDto request,
+        @AuthenticationPrincipal User currentUser) {
+        MaintenanceRecordResponseDto response = maintenanceRecordService.createMaintenanceRecord(request, currentUser);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

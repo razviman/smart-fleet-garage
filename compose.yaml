@@ -87,6 +87,7 @@ services:
       - SPRING_AI_OLLAMA_CHAT_MODEL=${CHAT_MODEL}
       - SPRING_AI_OLLAMA_EMBEDDING_MODEL=${EMBEDDING_MODEL}
       - SPRING_AI_VECTORSTORE_QDRANT_HOST=qdrant
+      - FLEET_SERVICE_URL=http://fleet-service:8081
     ports:
       - '8080:8080'
     restart: on-failure

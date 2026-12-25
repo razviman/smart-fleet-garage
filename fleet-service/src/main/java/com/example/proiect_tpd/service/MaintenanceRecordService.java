@@ -25,9 +25,9 @@ public class MaintenanceRecordService {
     }
 
     @Transactional 
-    public MaintenanceRecordResponseDto createMaintenanceRecord(MaintenanceRecordRequestDto request) {
-        // Implement the logic to create a maintenance record
-        // This is a placeholder implementation
+    public MaintenanceRecordResponseDto createMaintenanceRecord(MaintenanceRecordRequestDto request, User currentUser) {
+        // the vehicle must exist and belong to the logged-in user (before: orElse(null) -> error 500, and no owner check)
+        Vehicle vehicle = findOwnedVehicle(request.vehicleId(), currentUser);
         MaintenanceRecord maintenanceRecord = new MaintenanceRecord();
         maintenanceRecord.setStatus(request.status());
         maintenanceRecord.setTitle(request.title());
@@ -37,7 +37,7 @@ public class MaintenanceRecordService {
         maintenanceRecord.setMileageAtMaintenance(request.mileageAtMaintenance());
         maintenanceRecord.setCost(request.cost());
         maintenanceRecord.setServiceDate(request.date());
-        maintenanceRecord.setVehicle(vehicleRepository.findById(request.vehicleId()).orElse(null));
+        maintenanceRecord.setVehicle(vehicle);
 
         MaintenanceRecord savedRecord = maintenanceRecordRepository.save(maintenanceRecord);
 
@@ -48,14 +48,20 @@ public class MaintenanceRecordService {
     // maintenance history of one vehicle; only its owner may read it
     @Transactional(readOnly = true)
     public List<MaintenanceRecordResponseDto> getRecordsForVehicle(Long vehicleId, User currentUser) {
-        Vehicle vehicle = vehicleRepository.findById(vehicleId)
-                .orElseThrow(() -> new IllegalArgumentException("Vehicle not found: " + vehicleId));
-        if (!vehicle.getUser().getId().equals(currentUser.getId())) {
-            throw new IllegalArgumentException("Vehicle not found: " + vehicleId);
-        }
+        findOwnedVehicle(vehicleId, currentUser);
         return maintenanceRecordRepository.findByVehicleIdOrderByServiceDateDesc(vehicleId).stream()
                 .map(this::mapToResponseDto)
                 .toList();
+    }
+
+    // "not found" also for other users' vehicles, so nobody can probe which ids exist
+    private Vehicle findOwnedVehicle(Long vehicleId, User currentUser) {
+        if (vehicleId == null) {
+            throw new IllegalArgumentException("vehicleId is required");
+        }
+        return vehicleRepository.findById(vehicleId)
+                .filter(v -> v.getUser().getId().equals(currentUser.getId()))
+                .orElseThrow(() -> new IllegalArgumentException("Vehicle not found: " + vehicleId));
     }
 
     private MaintenanceRecordResponseDto mapToResponseDto(MaintenanceRecord maintenanceRecord) {

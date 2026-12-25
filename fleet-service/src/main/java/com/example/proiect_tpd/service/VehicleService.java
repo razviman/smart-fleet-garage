@@ -61,6 +61,20 @@ public class VehicleService {
                 .collect(Collectors.toList());
     }
 
+    // the odometer only goes forward: a lower value is almost always a typo (or an AI mistake)
+    @Transactional
+    public VehicleResponseDto updateMileage(Long vehicleId, Integer newMileage, User owner) {
+        Vehicle vehicle = vehicleRepository.findById(vehicleId)
+                .filter(v -> v.getUser().getId().equals(owner.getId()))
+                .orElseThrow(() -> new IllegalArgumentException("Vehicle not found: " + vehicleId));
+        if (newMileage == null || newMileage < vehicle.getCurrentMileage()) {
+            throw new IllegalArgumentException("New mileage must be at least the current mileage ("
+                    + vehicle.getCurrentMileage() + " km)");
+        }
+        vehicle.setCurrentMileage(newMileage);
+        return mapToResponseDto(vehicle);
+    }
+
     // method to map Vehicle entity to VehicleResponseDto
     private VehicleResponseDto mapToResponseDto(Vehicle vehicle) {
         return new VehicleResponseDto(

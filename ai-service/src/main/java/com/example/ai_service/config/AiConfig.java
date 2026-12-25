@@ -46,7 +46,8 @@ public class AiConfig {
                 .defaultSystem(s -> s.text(systemPrompt)
                         .param("role", AssistantRole.MECHANIC.getDescription())
                         .param("tone", ResponseTone.FRIENDLY.getInstruction())
-                        .param("vehicle", ChatDefaults.UNKNOWN_VEHICLE))
+                        .param("vehicle", ChatDefaults.UNKNOWN_VEHICLE)
+                        .param("today", java.time.LocalDate.now().toString()))
                 .defaultAdvisors(List.of(loggerAdvisor, memoryAdvisor, tokenAuditAdvisor, new ResponseLanguageAdvisor()))
                 .build();
     }

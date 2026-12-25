@@ -21,7 +21,7 @@ function splitSources(text) {
 }
 
 function describeVehicle(v) {
-  return `${v.brand} ${v.model}, year ${v.year}, ${v.fuelType}, engine ${v.engineCode}, ${v.currentMileage} km, VIN ${v.vin}`
+  return `${v.brand} ${v.model} (id ${v.id}), year ${v.year}, ${v.fuelType}, engine ${v.engineCode}, ${v.currentMileage} km, VIN ${v.vin}`
 }
 
 export default function ChatPage({ vehicle, onClearVehicle }) {
@@ -62,7 +62,7 @@ export default function ChatPage({ vehicle, onClearVehicle }) {
       const answer = vehicle
         ? await api(`/api/ai/vehicles/${vehicle.id}/chat?${params}`)
         : await api(`/api/ai/chat?${params}`, { headers: { 'X-Conversation-Id': conversationId } })
-      setMessages((m) => [...m, { type: 'ASSISTANT', text: String(answer) }])
+      setMessages((m) => [...m, { type: 'ASSISTANT', text: answer.answer, toolCalls: answer.toolCalls }])
     } catch (err) {
       setError(err.message)
     } finally {
@@ -137,6 +137,13 @@ function Message({ message }) {
       <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm whitespace-pre-wrap ${
         isUser ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-800'
       }`}>
+        {message.toolCalls?.length > 0 && (
+          <div className="mb-2 space-y-1">
+            {message.toolCalls.map((call, i) => (
+              <div key={i} className="rounded-md bg-amber-50 px-2 py-1 font-mono text-xs text-amber-800 ring-1 ring-amber-200">🔧 {call}</div>
+            ))}
+          </div>
+        )}
         {body}
         {sources.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1">
